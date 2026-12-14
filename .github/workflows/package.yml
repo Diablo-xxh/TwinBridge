@@ -1,0 +1,40 @@
+name: Package Windows release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/package.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile, test and package
+        shell: pwsh
+        run: |
+          ./build.ps1
+          ./check.ps1
+          Copy-Item README.md 使用说明.md
+          Compress-Archive -LiteralPath TwinBridge.exe,使用说明.md,LICENSE -DestinationPath TwinBridge-win-x64.zip
+          Get-FileHash TwinBridge-win-x64.zip | Select-Object -ExpandProperty Hash
+      - name: Attach to the matching draft only
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'v' + ([Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path TwinBridge.exe).Path).FileVersion -replace '\.0$','')
+          $drafts = @(gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.draft -and $_.tag_name -eq $tag })
+          if ($drafts.Count -ne 1) { throw "Expected one draft for $tag" }
+          $release = $drafts[0]
+          if ($release.assets.Count) { throw "Draft already has attachments" }
+          $zip = 'TwinBridge-win-x64.zip'
+          $hash = (Get-FileHash $zip).Hash.ToLowerInvariant()
+          $body = $release.body -replace '(?i)[a-f0-9]{64}', $hash
+          gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$($release.id)" -f "body=$body" --silent
+          if ($LASTEXITCODE) { throw "Updating checksum failed" }
+          gh release upload $tag $zip
