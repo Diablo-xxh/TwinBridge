@@ -1,0 +1,14 @@
+*.exe
+*.pdb
+*.bin
+*.bak
+*.log
+*.zip
+*.user
+*.suo
+.vs/
+bin/
+obj/
+peer.txt
+address.txt
+*status.txt
