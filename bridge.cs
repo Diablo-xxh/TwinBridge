@@ -15,7 +15,7 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using T = System.Threading.Thread;
 
-[assembly:System.Reflection.AssemblyVersion("3.3.0.0")]
+[assembly:System.Reflection.AssemblyVersion("3.4.0.0")]
 [assembly:System.Reflection.AssemblyDescription("双屏桥 · 局域网键鼠共享")]
 class Wire : IDisposable
 {
@@ -135,8 +135,8 @@ class Bridge : Control
 {
     static readonly string devices = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TwinBridgeCommunity");
-    static readonly bool host = File.Exists(Path.Combine(devices, "Left", "device.bin"));
-    static readonly string root = Path.Combine(devices, host ? "Left" : "Right");
+    static bool host = File.Exists(Path.Combine(devices, "Left", "device.bin"));
+    static string root = Path.Combine(devices, host ? "Left" : "Right");
     readonly bool left = host;
     string ip;
     byte[] key;
@@ -183,7 +183,7 @@ class Bridge : Control
         try
         {
             File.WriteAllText(Path.Combine(root, "status.txt"),
-                              "TwinBridge 3.3 · " + (host ? "左侧" : "右侧") + " · " + text + " · " +
+                              "TwinBridge 3.4 · " + (host ? "左侧" : "右侧") + " · " + text + " · " +
                                   DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
         }
         catch
@@ -199,8 +199,11 @@ class Bridge : Control
             if (!File.Exists(Path.Combine(root, "device.bin")) ||
                 !File.Exists(Path.Combine(root, "peer.txt")))
             {
-                MessageBox.Show("请先运行 setup.ps1 完成本机配对。", "TwinBridge");
-                return;
+                Application.EnableVisualStyles();
+                using (var wizard = new Pairing(devices))
+                    if (wizard.ShowDialog() != DialogResult.OK) return;
+                host = File.Exists(Path.Combine(devices, "Left", "device.bin"));
+                root = Path.Combine(devices, host ? "Left" : "Right");
             }
             var k = ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(root, "device.bin")), null,
                                             DataProtectionScope.CurrentUser);

@@ -21,12 +21,47 @@ class Check
     {
         try
         {
+            TestPairing();
             Test();
         }
         catch (Exception e)
         {
             Console.WriteLine(e);
             Environment.Exit(1);
+        }
+    }
+    static void TestPairing()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "TwinBridge-Test-" + Guid.NewGuid().ToString("N"));
+        var left = Path.Combine(temp, "A");
+        var right = Path.Combine(temp, "B");
+        var a = Path.Combine(left, "pending.bin");
+        var b = Path.Combine(right, "pending.bin");
+        try
+        {
+            using (var wizard = new Pairing(left)) { }
+            using (var wizard = new Pairing(right)) { }
+            string fpA = Pairing.Fingerprint(a), fpB = Pairing.Fingerprint(b);
+            try
+            {
+                Pairing.Save(left, a, true, "192.0.2.1", fpA, false);
+                throw new Exception("Should reject self-pairing");
+            }
+            catch (InvalidDataException) { }
+            Pairing.Save(left, a, true, "192.0.2.1", fpB, false);
+            Pairing.Save(right, b, false, "", fpA, true);
+            if (Pairing.Fingerprint(Path.Combine(left, "Left", "device.bin")) != fpA ||
+                Pairing.Fingerprint(Path.Combine(right, "Right", "device.bin")) != fpB ||
+                File.ReadAllText(Path.Combine(left, "Left", "peer.txt")) != fpB ||
+                File.ReadAllText(Path.Combine(right, "Right", "peer.txt")) != fpA ||
+                File.Exists(Path.Combine(left, "Left", "clipboard.enabled")) ||
+                !File.Exists(Path.Combine(right, "Right", "clipboard.enabled")))
+                throw new Exception("Pairing config");
+            Console.WriteLine("Pairing, identity and clipboard preferences PASS");
+        }
+        finally
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
         }
     }
     static void Test()
